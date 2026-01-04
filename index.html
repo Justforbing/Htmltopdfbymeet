@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart HTML to PDF Pro</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- html2pdf.js Library -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <!-- Phosphor Icons -->
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Inter:wght@300;400;600;700&display=swap');
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f4f6;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        .editor-area {
+            font-family: 'JetBrains Mono', monospace;
+            background-color: #1e293b;
+            color: #e2e8f0;
+        }
+
+        #preview-container {
+            background-color: #525659;
+            box-shadow: inset 0 0 10px rgba(0,0,0,0.5);
+        }
+
+        #pdf-content {
+            background: white;
+            min-height: 297mm;
+            margin: 0 auto;
+            color: black;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.3);
+            display: block; 
+        }
+
+        /* Loaders */
+        .spinner {
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+
+        /* Mobile Responsive */
+        @media (max-width: 1024px) {
+            body { overflow: auto; height: auto; }
+            .split-view { flex-direction: column; }
+            .panel { height: 50vh; width: 100%; }
+        }
+    </style>
+</head>
+<body class="flex flex-col h-screen">
+
+    <!-- Header & Toolbar -->
+    <nav class="bg-white border-b border-gray-200 px-4 py-3 shrink-0 z-20 shadow-sm">
+        <div class="flex flex-col md:flex-row items-center justify-between gap-4">
+            
+            <div class="flex items-center gap-3 w-full md:w-auto">
+                <div class="bg-blue-600 text-white p-2 rounded-lg shadow-md">
+                    <i class="ph ph-printer text-xl"></i>
+                </div>
+                <div>
+                    <h1 class="text-lg font-bold text-gray-800 leading-tight">Pro PDF Maker</h1>
+                    <div class="flex items-center gap-2">
+                         <span class="text-xs text-gray-500">Auto-margins & Smart Page Breaks</span>
+                         <button onclick="downloadTechGuide()" class="text-xs text-blue-600 hover:text-blue-800 underline font-medium cursor-pointer">Download AI Guide</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Controls -->
+            <div class="flex flex-wrap items-center gap-3 w-full md:w-auto justify-end">
+                
+                <!-- Margin Control -->
+                <div class="flex flex-col">
+                    <label class="text-[10px] uppercase font-bold text-gray-500 mb-0.5">Margins</label>
+                    <select id="marginOpt" class="bg-gray-50 border border-gray-300 text-gray-900 text-xs rounded-lg block w-32 p-2">
+                        <option value="0">None (0mm)</option>
+                        <option value="10">Narrow (10mm)</option>
+                        <option value="15" selected>Standard (15mm)</option>
+                        <option value="25.4">Wide (1 inch)</option>
+                    </select>
+                </div>
+
+                <!-- Page Size -->
+                <div class="flex flex-col">
+                    <label class="text-[10px] uppercase font-bold text-gray-500 mb-0.5">Paper Size</label>
+                    <select id="sizeOpt" class="bg-gray-50 border border-gray-300 text-gray-900 text-xs rounded-lg block w-24 p-2">
+                        <option value="a4" selected>A4</option>
+                        <option value="letter">Letter</option>
+                        <option value="legal">Legal</option>
+                    </select>
+                </div>
+
+                <div class="h-8 w-px bg-gray-300 mx-2 hidden md:block"></div>
+
+                <button onclick="generatePDF(false)" id="downloadBtn" class="flex items-center gap-2 px-5 py-2.5 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow-md transition-all active:scale-95 w-full md:w-auto justify-center">
+                    <i class="ph ph-file-pdf text-lg"></i>
+                    <span>Download PDF</span>
+                </button>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Workspace -->
+    <main class="flex-1 flex split-view overflow-hidden">
+        
+        <!-- Left Panel: Code Editor -->
+        <div class="panel w-full lg:w-5/12 flex flex-col border-r border-gray-700 relative">
+            <div class="bg-gray-800 text-gray-300 px-4 py-2 text-xs flex justify-between items-center border-b border-gray-700">
+                <span class="font-mono">source_code.html</span>
+                <button onclick="loadTemplate()" class="hover:text-white underline">Reset to Default Template</button>
+            </div>
+            <textarea id="htmlInput" class="editor-area w-full h-full p-4 resize-none outline-none border-none text-sm leading-relaxed" spellcheck="false" placeholder="<!-- Paste your HTML here -->"></textarea>
+        </div>
+
+        <!-- Right Panel: Preview -->
+        <div id="preview-container" class="panel w-full lg:w-7/12 overflow-y-auto p-4 md:p-8 flex justify-center items-start relative">
+            
+            <!-- Toast Notification -->
+            <div id="toast" class="fixed bottom-8 left-1/2 transform -translate-x-1/2 bg-gray-900 text-white px-6 py-3 rounded-full shadow-xl z-50 flex items-center gap-3 transition-all duration-300 opacity-0 translate-y-10 pointer-events-none">
+                <i class="ph ph-spinner spinner text-blue-400 text-xl"></i>
+                <span id="toastMsg">Generating PDF...</span>
+            </div>
+
+            <!-- The Paper (Visual Preview Only) -->
+            <div id="pdf-content" class="w-[210mm] transition-all duration-300 bg-white">
+                <!-- Content injected here -->
+            </div>
+
+        </div>
+    </main>
+
+    <script>
+        // DOM Elements
+        const htmlInput = document.getElementById('htmlInput');
+        const previewContainer = document.getElementById('preview-container');
+        const previewContent = document.getElementById('pdf-content');
+        const marginSelect = document.getElementById('marginOpt');
+        const sizeSelect = document.getElementById('sizeOpt');
+        const toast = document.getElementById('toast');
+        const toastMsg = document.getElementById('toastMsg');
+        const btn = document.getElementById('downloadBtn');
+
+        // --- 1. THE AI GUIDE (Clean Text Version) ---
+        // I removed background colors and borders from code blocks to prevent text corruption
+        const guideContent = `
+            <h1 style="color: #2563eb; border-bottom: 2px solid #2563eb; padding-bottom: 10px; margin-top: 0;">Technical Guide: HTML for Client-Side PDF</h1>
+            
+            <div style="background: #f0f9ff; border: 1px solid #bae6fd; padding: 15px; border-radius: 6px; margin-bottom: 20px;">
+                <strong>Prompt Instruction:</strong><br>
+                When asking an AI model to write code for this tool, attach this file and say:<br>
+                <em>"Write HTML following the constraints in this Technical Guide."</em>
+            </div>
+
+            <h2 style="margin-top:20px; font-size: 1.2em; font-weight: bold;">1. Structural Constraints</h2>
+            <ul style="margin-bottom: 10px; padding-left: 20px; list-style-type: disc;">
+                <li style="margin-bottom: 5px;"><strong>No Body Padding:</strong> The engine adds 15mm margin.</li>
+                <li style="margin-bottom: 5px;"><strong>No Absolute/Fixed Position:</strong> These break the layout.</li>
+                <li style="margin-bottom: 5px;"><strong>Width:</strong> Use <code>width: 100%</code>.</li>
+            </ul>
+
+            <h2 style="margin-top:20px; font-size: 1.2em; font-weight: bold;">2. Page Break Logic (Crucial)</h2>
+            <p style="margin-bottom: 10px;">To prevent cutting elements in half:</p>
+            
+            <p><strong>Use this CSS class:</strong></p>
+            <pre style="font-family: monospace; font-size: 14px; margin-bottom: 15px;">.avoid-break { page-break-inside: avoid; }</pre>
+            
+            <ul style="margin-bottom: 10px; padding-left: 20px; list-style-type: disc;">
+                <li><strong>Tables:</strong> Add <code>page-break-inside: avoid</code> to every <code>tr</code>.</li>
+                <li><strong>Cards:</strong> Wrap blocks in <code>&lt;div class="avoid-break"&gt;</code>.</li>
+            </ul>
+
+            <h2 style="margin-top:20px; font-size: 1.2em; font-weight: bold;">3. Images & Security</h2>
+            <ul style="margin-bottom: 10px; padding-left: 20px; list-style-type: disc;">
+                <li><strong>CORS:</strong> No external links allowed.</li>
+                <li><strong>Fix:</strong> Use <strong>Base64</strong> for all images.</li>
+                <li><strong>Size:</strong> <code>img { max-width: 100%; }</code></li>
+            </ul>
+
+            <h2 style="margin-top:20px; font-size: 1.2em; font-weight: bold;">4. Headers</h2>
+            <p>Do NOT use dynamic "Page X of Y" numbering (unsupported).</p>
+
+             <h2 style="margin-top:20px; font-size: 1.2em; font-weight: bold;">5. Copy This CSS</h2>
+            <pre style="font-family: monospace; font-size: 12px; line-height: 1.5; white-space: pre-wrap;">
+&lt;style&gt;
+  /* Utility */
+  .avoid-break { page-break-inside: avoid; }
+  
+  /* Tables */
+  table { width: 100%; border-collapse: collapse; }
+  th, td { padding: 10px; border: 1px solid #ccc; }
+  tr { page-break-inside: avoid; }
+  
+  /* Images */
+  img { max-width: 100%; height: auto; display: block; }
+&lt;/style&gt;</pre>
+        `;
+
+        // --- 2. Standard Template ---
+        const smartTemplate = `
+<div class="document-container">
+    <style>
+        .header { display: flex; justify-content: space-between; border-bottom: 2px solid #333; padding-bottom: 20px; margin-bottom: 30px; }
+        .logo { font-size: 24px; font-weight: bold; color: #2563eb; }
+        
+        table { width: 100%; border-collapse: collapse; margin-bottom: 30px; }
+        th { background-color: #f3f4f6; text-align: left; padding: 12px; border-bottom: 2px solid #ddd; }
+        td { padding: 12px; border-bottom: 1px solid #eee; }
+        
+        /* UTILITY CLASS FOR PDF ENGINE */
+        .avoid-break { page-break-inside: avoid; }
+    </style>
+
+    <div class="header">
+        <div class="logo">PRO-CORP INC.</div>
+        <div style="text-align: right;">
+            <h2 style="margin:0;">INVOICE</h2>
+            <p style="margin:0; color: #666;">#001</p>
+        </div>
+    </div>
+
+    <table>
+        <thead>
+            <tr><th>Item</th><th style="text-align:right">Cost</th></tr>
+        </thead>
+        <tbody>
+            <tr><td>Service A (Engine avoids splitting this row)</td><td style="text-align:right">$500.00</td></tr>
+            <tr><td>Service B</td><td style="text-align:right">$1200.00</td></tr>
+        </tbody>
+    </table>
+
+    <div class="avoid-break" style="background:#fffbeb; padding:15px; border-left:4px solid #f59e0b;">
+        <strong>Terms:</strong> This block will jump to the next page rather than being cut in half.
+    </div>
+</div>
+`;
+
+        // --- 3. App Logic ---
+        function updatePreview() {
+            const marginSize = marginSelect.value;
+            previewContent.innerHTML = htmlInput.value;
+            // Visual margin only
+            previewContent.style.padding = `${marginSize}mm`; 
+        }
+
+        function loadTemplate() {
+            htmlInput.value = smartTemplate;
+            updatePreview();
+        }
+
+        function downloadTechGuide() {
+            const previousContent = htmlInput.value;
+            const previousMargin = marginSelect.value;
+            
+            // Set up Guide state
+            htmlInput.value = guideContent;
+            marginSelect.value = "15"; 
+            updatePreview();
+
+            // Generate
+            generatePDF(true, 'AI-Developer-Guide.pdf').then(() => {
+                // Restore user state
+                htmlInput.value = previousContent;
+                marginSelect.value = previousMargin;
+                updatePreview();
+            });
+        }
+
+        htmlInput.addEventListener('input', updatePreview);
+        marginSelect.addEventListener('change', updatePreview);
+        sizeSelect.addEventListener('change', (e) => {
+            const w = e.target.value === 'letter' || e.target.value === 'legal' ? '215.9mm' : '210mm';
+            const h = e.target.value === 'legal' ? '355.6mm' : (e.target.value === 'letter' ? '279.4mm' : '297mm');
+            previewContent.style.width = w;
+            previewContent.style.minHeight = h;
+        });
+
+        // --- 4. The Robust PDF Engine ---
+        function generatePDF(isGuide = false, customName = null) {
+            return new Promise((resolve, reject) => {
+                toastMsg.innerText = "Generating PDF...";
+                toast.style.opacity = '1';
+                toast.style.transform = 'translate(-50%, 0)';
+                btn.disabled = true;
+
+                const element = document.getElementById('pdf-content');
+                const margin = parseFloat(marginSelect.value);
+                const format = sizeSelect.value;
+                const filename = customName || 'document.pdf';
+
+                // 1. SAVE ORIGINAL STYLE
+                const originalPadding = element.style.padding;
+                const originalWidth = element.style.width;
+
+                // 2. APPLY PRINT STYLES TO LIVE DOM
+                element.style.padding = '0px';
+                element.style.width = '100%';
+
+                // Inject smart CSS helper (temporarily)
+                const styleId = 'temp-print-style';
+                const smartCSS = document.createElement('style');
+                smartCSS.id = styleId;
+                smartCSS.innerHTML = `
+                    img { max-width: 100% !important; height: auto !important; }
+                    tr, td, th { page-break-inside: avoid !important; }
+                    .avoid-break { page-break-inside: avoid !important; }
+                `;
+                document.head.appendChild(smartCSS);
+
+                // Scroll to top
+                previewContainer.scrollTop = 0;
+
+                const opt = {
+                    margin:       margin, 
+                    filename:     filename,
+                    image:        { type: 'jpeg', quality: 0.98 },
+                    html2canvas:  { scale: 2, useCORS: true, scrollY: 0, letterRendering: true },
+                    jsPDF:        { unit: 'mm', format: format, orientation: 'portrait' },
+                    pagebreak:    { mode: ['avoid-all', 'css', 'legacy'] }
+                };
+
+                // 3. GENERATE
+                html2pdf().set(opt).from(element).save().then(() => {
+                    // 4. RESTORE
+                    element.style.padding = originalPadding;
+                    element.style.width = originalWidth;
+                    document.getElementById(styleId).remove();
+                    
+                    resetUI();
+                    resolve();
+                }).catch(err => {
+                    element.style.padding = originalPadding;
+                    element.style.width = originalWidth;
+                    if(document.getElementById(styleId)) document.getElementById(styleId).remove();
+
+                    console.error(err);
+                    toastMsg.innerText = "Error";
+                    setTimeout(resetUI, 2000);
+                    reject(err);
+                });
+            });
+        }
+
+        function resetUI() {
+            toast.style.opacity = '0';
+            toast.style.transform = 'translate(-50%, 40px)';
+            btn.disabled = false;
+        }
+
+        // Init
+        loadTemplate();
+    </script>
+</body>
+</html>
+
+
